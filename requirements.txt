@@ -1,0 +1,7 @@
+pandas
+spacy
+python-docx
+pdfplumber
+sentence-transformers
+scikit-learn
+tqdm

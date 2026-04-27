@@ -1,0 +1,23 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Models
+models/*.pkl
+
+# Data (optional - if large)
+data/large_resumes/
+*.zip
+
+# Mac
+.DS_Store
+
+# Logs
+*.log
+
+venv/
+__pycache__/
+*.pyc
+models/*.pkl
+.DS_Store
