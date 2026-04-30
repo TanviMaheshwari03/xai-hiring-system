@@ -10,7 +10,6 @@ from sklearn.preprocessing import StandardScaler
 df = pd.read_csv("data/dataset/training_data.csv")
 
 print("Dataset size:", len(df))
-print(df.head())
 
 # ---------- FEATURES ----------
 X = df[[
@@ -22,91 +21,71 @@ X = df[[
 ]]
 y = df["label"]
 
-# ---------- SPLIT ----------
-X_train, X_test, y_train, y_test = train_test_split(
-    X, y, test_size=0.2, random_state=42
-)
+# ---------- SPLIT RATIOS ----------
+splits = {
+    "80-20": 0.2,
+    "75-25": 0.25,
+    "70-30": 0.3
+}
+
+results = []
 
 # =========================================================
-# 🔹 MODEL 1: Logistic Regression (Scaled + Balanced)
+# 🔁 LOOP THROUGH SPLITS
 # =========================================================
-lr = Pipeline([
-    ("scaler", StandardScaler()),
-    ("model", LogisticRegression(class_weight="balanced", max_iter=500))
-])
+for name, test_size in splits.items():
+    print(f"\n==============================")
+    print(f"🔹 Split: {name}")
+    print(f"==============================")
 
-lr.fit(X_train, y_train)
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=test_size, random_state=42
+    )
 
-y_pred_lr = lr.predict(X_test)
-lr_probs = lr.predict_proba(X_test)[:, 1]
+    # ---------- Logistic Regression ----------
+    lr = Pipeline([
+        ("scaler", StandardScaler()),
+        ("model", LogisticRegression(class_weight="balanced", max_iter=500))
+    ])
 
-print("\n--- Logistic Regression ---")
-print("Accuracy:", accuracy_score(y_test, y_pred_lr))
-print(classification_report(y_test, y_pred_lr))
-print("Confusion Matrix:")
-print(confusion_matrix(y_test, y_pred_lr))
+    lr.fit(X_train, y_train)
+    y_pred_lr = lr.predict(X_test)
 
+    # ---------- Random Forest ----------
+    rf = RandomForestClassifier(
+        n_estimators=100,
+        class_weight="balanced",
+        random_state=42
+    )
 
-# =========================================================
-# 🔹 MODEL 2: Random Forest (with threshold tuning)
-# =========================================================
-rf = RandomForestClassifier(
-    n_estimators=100,
-    class_weight="balanced",
-    random_state=42
-)
+    rf.fit(X_train, y_train)
 
-rf.fit(X_train, y_train)
+    y_probs = rf.predict_proba(X_test)[:, 1]
+    y_pred_rf = (y_probs > 0.55).astype(int)
 
-rf_probs = rf.predict_proba(X_test)[:, 1]
+    # ---------- ENSEMBLE ----------
+    y_pred_ensemble = ((y_pred_lr + y_pred_rf) > 0).astype(int)
 
-# 🔥 Tunable threshold
-RF_THRESHOLD = 0.55
-y_pred_rf = (rf_probs > RF_THRESHOLD).astype(int)
+    # ---------- METRICS ----------
+    def get_metrics(y_true, y_pred, model_name):
+        report = classification_report(y_true, y_pred, output_dict=True)
+        return {
+            "split": name,
+            "model": model_name,
+            "accuracy": accuracy_score(y_true, y_pred),
+            "precision": report["1"]["precision"],
+            "recall": report["1"]["recall"],
+            "f1": report["1"]["f1-score"]
+        }
 
-print("\n--- Random Forest ---")
-print(f"Threshold used: {RF_THRESHOLD}")
-print("Accuracy:", accuracy_score(y_test, y_pred_rf))
-print(classification_report(y_test, y_pred_rf))
-print("Confusion Matrix:")
-print(confusion_matrix(y_test, y_pred_rf))
+    results.append(get_metrics(y_test, y_pred_lr, "Logistic"))
+    results.append(get_metrics(y_test, y_pred_rf, "RandomForest"))
+    results.append(get_metrics(y_test, y_pred_ensemble, "Ensemble"))
 
+# ---------- RESULTS TABLE ----------
+results_df = pd.DataFrame(results)
 
-# =========================================================
-# 🔹 MODEL 3: WEIGHTED ENSEMBLE (FINAL)
-# =========================================================
+print("\n\n📊 FINAL COMPARISON TABLE:")
+print(results_df)
 
-# 🔥 Combine probabilities (SMART ENSEMBLE)
-# Logistic = recall heavy → weight more
-# RF = precision heavy → weight less
-
-combined_probs = (0.6 * lr_probs) + (0.4 * rf_probs)
-
-# 🔥 Final threshold (tunable)
-ENSEMBLE_THRESHOLD = 0.55
-y_pred_ensemble = (combined_probs > ENSEMBLE_THRESHOLD).astype(int)
-
-print("\n--- Weighted Ensemble Model ---")
-print(f"Threshold used: {ENSEMBLE_THRESHOLD}")
-print("Accuracy:", accuracy_score(y_test, y_pred_ensemble))
-print(classification_report(y_test, y_pred_ensemble))
-print("Confusion Matrix:")
-print(confusion_matrix(y_test, y_pred_ensemble))
-
-
-# =========================================================
-# 🔹 INSIGHT SUMMARY
-# =========================================================
-print("\n--- MODEL INSIGHTS ---")
-print("Logistic → High Recall (finds candidates)")
-print("Random Forest → High Precision (filters candidates)")
-print("Ensemble → Balanced Decision System")
-
-
-import joblib
-
-# Save models
-joblib.dump(lr, "models/logistic_model.pkl")
-joblib.dump(rf, "models/random_forest_model.pkl")
-
-print("✅ Models saved in /models/")
+results_df.to_csv("data/dataset/model_comparison.csv", index=False)
